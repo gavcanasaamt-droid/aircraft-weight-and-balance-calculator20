@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cessna 150 Weight & Balance</title>
+<style>
+body { font-family:"Segoe UI",Arial,sans-serif; background:radial-gradient(circle at top,#1b3a57 0%,#0b1f33 45%,#071521 100%); margin:0; padding:20px; color:#fff; }
+.card { max-width:950px; margin:auto; background:linear-gradient(180deg,#ffffff 0%,#f4f8fc 100%); padding:26px; border-radius:16px; box-shadow:0 20px 40px rgba(0,0,0,.35); border:1px solid #c7d6ea; color:#000; }
+h1 { margin:0; letter-spacing:1px; font-size:1.8em; }
+.subtitle { color:#355f8c; font-size:13px; letter-spacing:1.5px; text-transform:uppercase; margin-top:6px; }
+input { width:100%; padding:7px; border-radius:8px; border:1px solid #c7d6ea; text-align:center; }
+button { padding:14px 22px; font-size:16px; border:none; border-radius:10px; cursor:pointer; background:#1f6feb; color:#fff; margin-top:10px; }
+canvas { border:1px solid #0b2a45; background:#eaf2fb; display:block; margin-top:20px; }
+.safe { color:#1a7f37; font-weight:bold; }
+.unsafe { color:#b42318; font-weight:bold; }
+</style>
+</head>
+<body onload="init()">
+
+<div class="card">
+<h1>Cessna 150 Weight & Balance Calculator</h1>
+<p class="subtitle">Aviation Maintenance Technology • Weight & Balance</p>
+
+<table>
+<tr><th>Item</th><th>Weight (lb)</th><th>Arm (in)</th></tr>
+<tr><td>Basic Empty Weight</td><td><input id="w_bew" type="number" value="1100" disabled></td><td><input id="a_bew" type="number" value="37" disabled></td></tr>
+<tr><td>Pilot</td><td><input id="w_pilot" type="number" value="170"></td><td><input id="a_pilot" type="number" value="37"></td></tr>
+<tr><td>Passenger</td><td><input id="w_passenger" type="number" value="150"></td><td><input id="a_passenger" type="number" value="37"></td></tr>
+<tr><td>Fuel</td><td><input id="w_fuel" type="number" value="40"></td><td><input id="a_fuel" type="number" value="48"></td></tr>
+<tr><td>Baggage</td><td><input id="w_bag" type="number" value="20"></td><td><input id="a_bag" type="number" value="73"></td></tr>
+</table>
+
+<button onclick="calculate()">Calculate</button>
+<button onclick="clearAll()" style="background:#6b7280;">Clear All</button>
+
+<h3>Status: <span id="status">---</span></h3>
+<canvas id="envelope" width="500" height="300"></canvas>
+
+<script>
+const MTOW=1600, CGfwd=31, CGaft=41;
+
+// Draw envelope rectangle with CG and weight boundaries
+function drawEnvelopeDot(weight, cg, safe){
+    const canvas = document.getElementById('envelope');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Draw doghouse envelope
+    ctx.beginPath();
+    ctx.moveTo(50,250);
+    ctx.lineTo(50,50);
+    ctx.lineTo(450,50);
+    ctx.lineTo(450,250);
+    ctx.closePath();
+    ctx.strokeStyle="#000";
+    ctx.lineWidth=2;
+    ctx.stroke();
+
+    // CG min/max lines
+    ctx.setLineDash([5,3]);
+    let xMin = 50 + ((CGfwd-CGfwd)/(CGaft-CGfwd))*400;
+    let xMax = 50 + ((CGaft-CGfwd)/(CGaft-CGfwd))*400;
+    ctx.beginPath(); ctx.moveTo(xMin,50); ctx.lineTo(xMin,250); ctx.strokeStyle="#888"; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(xMax,50); ctx.lineTo(xMax,250); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Map weight and CG to canvas
+    const x = 50 + ((cg-CGfwd)/(CGaft-CGfwd))*400;
+    const y = 250 - (weight/MTOW*200);
+
+    // Draw dot
+    ctx.beginPath();
+    ctx.arc(x,y,6,0,Math.PI*2);
+    ctx.fillStyle=safe?"green":"red";
+    ctx.fill();
+}
+
+function calculate(){
+    const w_bew=Number(document.getElementById('w_bew').value);
+    const a_bew=Number(document.getElementById('a_bew').value);
+    const w_pilot=Number(document.getElementById('w_pilot').value);
+    const a_pilot=Number(document.getElementById('a_pilot').value);
+    const w_passenger=Number(document.getElementById('w_passenger').value);
+    const a_passenger=Number(document.getElementById('a_passenger').value);
+    const w_fuel=Number(document.getElementById('w_fuel').value);
+    const a_fuel=Number(document.getElementById('a_fuel').value);
+    const w_bag=Number(document.getElementById('w_bag').value);
+    const a_bag=Number(document.getElementById('a_bag').value);
+
+    const totalWeight=w_bew+w_pilot+w_passenger+w_fuel+w_bag;
+    const totalMoment=w_bew*a_bew+w_pilot*a_pilot+w_passenger*a_passenger+w_fuel*a_fuel+w_bag*a_bag;
+    const cg=totalMoment/totalWeight;
+
+    const safe = (totalWeight<=MTOW) && (cg>=CGfwd && cg<=CGaft);
+
+    drawEnvelopeDot(totalWeight,cg,safe);
+
+    const statusEl=document.getElementById('status');
+    statusEl.textContent = safe?"SAFE":"UNSAFE";
+    statusEl.className = safe?"safe":"unsafe";
+
+    playBuzzer(safe?1000:200,0.2);
+}
+
+function clearAll(){
+    document.getElementById('w_pilot').value='';
+    document.getElementById('w_passenger').value='';
+    document.getElementById('w_fuel').value='';
+    document.getElementById('w_bag').value='';
+    const statusEl=document.getElementById('status');
+    statusEl.textContent='---'; statusEl.className='';
+    drawEnvelopeDot(0,CGfwd,true);
+}
+
+function playBuzzer(freq,duration){
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const osc=ctx.createOscillator();
+    const gain=ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type='square'; osc.frequency.value=freq;
+    osc.start(); osc.stop(ctx.currentTime+duration);
+    gain.gain.setValueAtTime(0.1,ctx.currentTime);
+}
+
+function init(){
+    drawEnvelopeDot(0,CGfwd,true);
+}
+</script>
+</div>
+</body>
+</html>
